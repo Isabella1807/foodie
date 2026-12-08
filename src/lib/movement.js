@@ -1,14 +1,9 @@
-// Bevægelse pr. dag: hvor mange minutter og evt. hvad (gåtur, VR-spil …).
-// Et kryds for dagen, ikke en kalorie-udregning: bevægelsen lægges IKKE oveni
-// dagens mål, for så spises den op igen. Den viser sig i stedet i dit målte
-// forbrug, når vægten følger med over et par uger.
+// Bevægelse pr. dag: hvor mange minutter og evt. hvad (gåtur, cirkeltræning …).
+// Bevægelsen lægges IKKE oveni dagens mål, for så spises den op igen. Den er
+// heller ikke et krav: der er intet ugemål. Det, man laver, lægger sig på
+// hygge-kontoen (se lib/activityKcal.js) og viser sig i det målte forbrug, når
+// vægten følger med over et par uger.
 import { weekStart, addDays } from './dates'
-
-// Målet for én dag: mindst så mange minutter, så tæller dagen som "gjort"
-export const MOVE_GOAL_MIN = 30
-
-// Realistisk uge: de fleste dage, ikke alle
-export const MOVE_DAYS_PER_WEEK = 5
 
 export const MOVE_MINUTES = [15, 30, 45, 60]
 
@@ -17,6 +12,7 @@ export const MOVE_MINUTES = [15, 30, 45, 60]
 // var (fx svømning) — så gemmes den tekst som slags i stedet for "andet".
 export const MOVE_KINDS = [
   { value: 'gang', label: 'Gåtur', text: 'gåtur' },
+  { value: 'cirkel', label: 'Cirkeltræning', text: 'cirkeltræning' },
   { value: 'vr', label: 'VR-spil', text: 'VR-spil' },
   { value: 'cykel', label: 'Cykel', text: 'cykel' },
   { value: 'badminton', label: 'Badminton', text: 'badminton' },
@@ -39,9 +35,4 @@ export function kindText(value) {
 export function weekDates(dateStr) {
   const start = weekStart(dateStr)
   return Array.from({ length: 7 }, (_, i) => addDays(start, i))
-}
-
-// Tæller dagen som gjort? (mindst målet i minutter)
-export function isDone(entry) {
-  return !!entry && Number(entry.minutes) >= MOVE_GOAL_MIN
 }

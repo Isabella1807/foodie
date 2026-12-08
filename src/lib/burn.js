@@ -138,7 +138,18 @@ export function estimateBurn(weights, entries) {
     unloggedDays: span - loggedDays, // dage i perioden uden logning — gør tallet mere usikkert
     from: first.measured_on,
     to: latest.measured_on,
+    windowDays, // til burnDayWeight nedenfor
   }
+}
+
+// Hvor meget én dag talte med i et forbrug, der er regnet ud ovenfor: 0 uden
+// for perioden, ellers samme vægt som maden og vejningerne fik. Bruges, når
+// noget andet (fx træningen i samme periode) skal gøres op på præcis samme måde
+// som forbruget, så de to tal kan trækkes fra hinanden.
+// Sidste dag er ikke med — ligesom maden den dag ikke er det (se ovenfor).
+export function burnDayWeight(burn, date) {
+  if (!burn?.ready || date < burn.from || date >= burn.to) return 0
+  return ageWeight(daysBetween(date, burn.to), burn.windowDays)
 }
 
 // Tempoet gennem en række vejninger (ældste først), og hvor sikkert det er.

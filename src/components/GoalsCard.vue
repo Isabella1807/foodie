@@ -104,16 +104,12 @@ function edit(which) {
     input.value = goalKg.value || ''
   } else if (which === 'min') {
     input.value = String(data.minGoal)
-  } else if (which === 'session') {
-    input.value = String(data.planMinutes)
-    rateInput.value = String(data.planDays)
   } else {
     input.value = macroGoals.value[which]
   }
 }
 
-// Forhåndsvisning mens der tastes i "Træning i planen" og "Laveste dagsmål"
-const previewSession = computed(() => data.planArrivalFor({ minutes: input.value, days: rateInput.value }))
+// Forhåndsvisning mens der tastes i "Laveste dagsmål" og dagsmålet
 const previewMin = computed(() => data.planArrivalFor({ floor: input.value }))
 const previewKcal = computed(() =>
   goalMode.value === 'fixed'
@@ -136,13 +132,6 @@ function save() {
   } else if (editing.value === 'min') {
     const n = Math.round(Number(input.value))
     data.setGoals({ min_kcal: n > 0 ? n : null })
-  } else if (editing.value === 'session') {
-    const m = Math.round(Number(input.value))
-    const d = Math.round(Number(rateInput.value))
-    data.setGoals({
-      plan_minutes: m > 0 ? m : null,
-      plan_days: d >= 1 && d <= 7 ? d : null,
-    })
   } else {
     const n = Math.round(Number(input.value))
     data.setGoals({ [`${editing.value}_goal`]: n > 0 ? n : null })
@@ -177,8 +166,8 @@ function save() {
         <button class="btn-primary">Gem</button>
       </div>
       <p v-if="goalMode === 'fixed' && previewKcal" class="goal-preview">
-        <template v-if="previewKcal.on">Med {{ input }} kcal om dagen rammer du {{ fmtKg(goalKg) }} kg i <strong>{{ asMonth(previewKcal.on) }}</strong>.</template>
-        <template v-else-if="previewKcal.stuckKg">Med {{ input }} kcal om dagen går det i stå omkring <strong>{{ fmtKg(previewKcal.stuckKg) }} kg</strong>.</template>
+        <template v-if="previewKcal.on">Med {{ input }} kcal om dagen rammer du {{ fmtKg(goalKg) }} kg i <strong>{{ asMonth(previewKcal.on) }}</strong>, også helt uden træning.</template>
+        <template v-else-if="previewKcal.stuckKg">Med {{ input }} kcal om dagen og ingen træning går det i stå omkring <strong>{{ fmtKg(previewKcal.stuckKg) }} kg</strong>. Det, du træner, bringer dig længere ned.</template>
       </p>
       <template v-else>
         <div class="goal-edit-form">
@@ -187,8 +176,8 @@ function save() {
           <button class="btn-primary" :disabled="!toRate(rateInput)">Gem</button>
         </div>
         <p v-if="previewKcal" class="goal-preview">
-          <template v-if="previewKcal.on">Med {{ rateInput }} kg om ugen rammer du {{ fmtKg(goalKg) }} kg i <strong>{{ asMonth(previewKcal.on) }}</strong>.</template>
-          <template v-else-if="previewKcal.stuckKg">Med {{ rateInput }} kg om ugen går det i stå omkring <strong>{{ fmtKg(previewKcal.stuckKg) }} kg</strong>.</template>
+          <template v-if="previewKcal.on">Med {{ rateInput }} kg om ugen rammer du {{ fmtKg(goalKg) }} kg i <strong>{{ asMonth(previewKcal.on) }}</strong>, også helt uden træning.</template>
+          <template v-else-if="previewKcal.stuckKg">Med {{ rateInput }} kg om ugen og ingen træning går det i stå omkring <strong>{{ fmtKg(previewKcal.stuckKg) }} kg</strong>. Det, du træner, bringer dig længere ned.</template>
         </p>
         <p class="goal-note goal-note-plain">
           Vælger du i stedet "Fast tal", står dit mål helt stille, og appen ændrer det aldrig.
@@ -294,39 +283,6 @@ function save() {
       </template>
     </p>
 
-    <div class="goal-row" :class="{ 'goal-row-edit': editing === 'session' }">
-      <span class="goal-key">Træning i planen</span>
-      <form v-if="editing === 'session'" class="goal-stack" @submit.prevent="save">
-        <label class="goal-field">
-          <span>Minutter pr. gang</span>
-          <input v-model="input" type="number" min="10" max="240" inputmode="numeric" />
-        </label>
-        <label class="goal-field">
-          <span>Dage om ugen</span>
-          <input v-model="rateInput" type="number" min="1" max="7" inputmode="numeric" />
-        </label>
-        <button class="btn-primary">Gem</button>
-      </form>
-      <p v-if="editing === 'session' && previewSession" class="goal-preview">
-        <template v-if="previewSession.on">
-          Med {{ rateInput || data.planDays }} × {{ input || data.planMinutes }} min rammer du
-          {{ fmtKg(goalKg) }} kg i <strong>{{ asMonth(previewSession.on) }}</strong>.
-        </template>
-        <template v-else-if="previewSession.stuckKg">
-          Med {{ rateInput || data.planDays }} × {{ input || data.planMinutes }} min går det i stå omkring
-          <strong>{{ fmtKg(previewSession.stuckKg) }} kg</strong> og når ikke {{ fmtKg(goalKg) }}.
-        </template>
-      </p>
-      <template v-else>
-        <span class="goal-val">{{ data.planDays }} × {{ data.planMinutes }} min</span>
-        <button class="link" @click="edit('session')">ret</button>
-      </template>
-    </div>
-    <p v-show="help.open" class="goal-note">
-      Hvad planen regner med, at du laver: hvor mange minutter pr. gang, og hvor mange dage om ugen. Sæt
-      det til det, du faktisk gør, så passer måldatoen. Det første felt er minutter, det andet er dage.
-    </p>
-
     <!-- Bunden findes KUN for det automatiske mål. Har man valgt et fast tal,
          ændrer appen ingenting, og så er der ikke noget at sætte en bund under.
          At vise feltet der er ren forvirring. -->
@@ -342,12 +298,12 @@ function save() {
       <p v-if="editing === 'min' && previewMin" class="goal-preview">
         <template v-if="previewMin.on">
           Må appen gå ned til {{ input || data.minGoal }} kcal, rammer du {{ fmtKg(goalKg) }} kg i
-          <strong>{{ asMonth(previewMin.on) }}</strong>.
+          <strong>{{ asMonth(previewMin.on) }}</strong>, også helt uden træning.
         </template>
         <template v-else-if="previewMin.stuckKg">
-          Må appen ikke gå under {{ input || data.minGoal }} kcal, går det i stå omkring
-          <strong>{{ fmtKg(previewMin.stuckKg) }} kg</strong>. Dit forbrug er der nede omkring det, du spiser,
-          så der er ikke mere underskud tilbage.
+          Må appen ikke gå under {{ input || data.minGoal }} kcal, går det uden træning i stå omkring
+          <strong>{{ fmtKg(previewMin.stuckKg) }} kg</strong>. Dit forbrug uden træning er der nede omkring det,
+          du spiser. Det, du træner, bringer dig længere ned.
         </template>
       </p>
       <template v-else>

@@ -219,6 +219,12 @@ button {
   font-weight: 600;
 }
 
+/* et minus, der kun kommer fra markerede hyggedage: ikke en advarsel */
+.hygge-text {
+  color: var(--hygge-dark);
+  font-weight: 600;
+}
+
 .goal-form {
   display: flex;
   gap: 10px;
@@ -2058,9 +2064,59 @@ label {
 .plan-bank-split {
   margin: 2px 0 0;
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 2px 16px;
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+/* Kontoens tre regler, som en kort liste nederst på kortet */
+.bank-rules {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Hyggedage på hygge-kontoen: står for sig selv i hygge-farven, ét lille mærke pr. dag */
+.bank-treats {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hygge);
+  color: var(--hygge-dark);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bank-treats-head {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.bank-treat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bank-treat {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 0.8rem;
+}
+
+.bank-treats-sum {
+  margin: 0;
+  font-size: 0.8rem;
 }
 
 /* ---- kort, der kan foldes sammen ---- */

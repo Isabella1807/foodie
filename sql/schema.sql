@@ -262,3 +262,14 @@ alter table public.profiles add column if not exists body_fat_pct  numeric check
 alter table public.profiles add column if not exists body_check_kg numeric check (body_check_kg > 0);
 alter table public.profiles add column if not exists body_check_on date;
 alter table public.profiles add column if not exists waist_spot    text;
+
+-- ---------------------------------------------------------------------------
+-- Urets kcal på en træning (kør kun dette, hvis du har kørt alt ovenfor)
+--
+-- Appen gætter ellers på, hvad en træning kostede: minutter gange én sats. Har
+-- uret målt det, kan de aktive kcal skrives ind, og så er det dét tal,
+-- hygge-kontoen bruger for den dag. Planen selv ændrer sig ikke af det.
+-- Kør dette FØR du skriver det første tal ind — ellers afviser databasen den
+-- dag, og tallet står kun på den telefon, det blev tastet på.
+
+alter table public.movement add column if not exists kcal integer check (kcal > 0);

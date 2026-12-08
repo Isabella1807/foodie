@@ -3,10 +3,9 @@ import { supabase } from '../lib/supabase'
 import { load, save, remove } from '../lib/storage'
 import { localToday, weekStart, addDays } from '../lib/dates'
 import { bodyBurn } from '../lib/activity'
-import { estimateBurn, goalForRate, trend, MIN_GOAL } from '../lib/burn'
-import { planCurve, planDay, planStatus, treatPerDay, paceArrival } from '../lib/plan'
-import { movementPerDay, planMovementPerDay, kcalForMovement, oneSessionKcal, isHardEnough, planPerKg, PLAN_MINUTES, PLAN_DAYS_PER_WEEK } from '../lib/activityKcal'
-import { MOVE_GOAL_MIN, MOVE_DAYS_PER_WEEK, isDone } from '../lib/movement'
+import { estimateBurn, burnDayWeight, goalForRate, trend, MIN_GOAL } from '../lib/burn'
+import { planCurve, planDay, planStatus, paceArrival, FOOD_ONLY_FROM } from '../lib/plan'
+import { movementPerDay, kcalForMovement, kcalWithOneMore, oneSessionKcal, SESSION_MINUTES } from '../lib/activityKcal'
 import { sumMacros, defaultMacroGoals, MACROS, REACH_GOALS } from '../lib/nutrition'
 import { balance } from '../lib/balance'
 import { encouragements } from '../lib/encourage'
@@ -153,22 +152,6 @@ export const useDataStore = defineStore('data', {
     // Det faste daglige mål — 1500 kcal som standard, indtil hun selv sætter et andet
     fixedGoal(state) {
       return state.goals.kcal_goal ?? 1500
-    },
-
-    // Planens træning: hvor længe, og hvor mange dage om ugen. Sat under "Mine mål",
-    // så planen passer til det, man faktisk gør, og ikke til et tal appen fandt på.
-    planMinutes(state) {
-      return Math.round(Number(state.goals.plan_minutes)) || PLAN_MINUTES
-    },
-
-    planDays(state) {
-      const n = Math.round(Number(state.goals.plan_days))
-      return n >= 1 && n <= 7 ? n : PLAN_DAYS_PER_WEEK
-    },
-
-    // Én træning i kalorier ved den nuværende vægt
-    sessionKcal(state) {
-      return oneSessionKcal(this.currentWeight, this.planMinutes)
     },
 
     // Hvor langt NED appen må sætte dagsmålet.
@@ -354,40 +337,45 @@ export const useDataStore = defineStore('data', {
       return null
     },
 
-    // Planens forbrug med træningen lagt til. Målingen kender kun den bevægelse,
-    // der var logget, FØR planen startede. Planen regner med en ny rutine, så
-    // forskellen lægges oveni: hvad planens træning giver, minus hvad bevægelsen
-    // gav i den periode, forbruget blev målt over. Også låst.
-    // minutes/days kan gives, når man vil se, hvad en anden træning ville give.
-    planBasisWith(state) {
-      return (minutes = this.planMinutes, days = this.planDays) => {
-        const b = this.planStartBurn
-        if (!b) return null
-        const had = movementPerDay(state.movement, b.from, b.to, b.kg)
-        const planned = planMovementPerDay(b.kg, minutes, days)
-        const extra = Math.max(0, Math.round(planned - had))
-        return { kcal: b.kcal + extra, measured: b.kcal, extra, kg: b.kg, on: b.on }
-      }
+    // Er planen startet, før den blev lavet om til kun at handle om maden?
+    // Så skal den startes forfra, før der vises noget (se FOOD_ONLY_FROM i
+    // lib/plan.js). Det sker aldrig af sig selv — plan-kortet beder om det.
+    planOutdated(state) {
+      const on = state.goals.plan_start_on
+      return !!on && on < FOOD_ONLY_FROM
     },
 
-    planBasis() {
-      return this.planBasisWith()
+    // DET, PLANEN STÅR PÅ: forbruget UDEN træning.
+    //
+    // Planen handler kun om maden, så træning må ikke være regnet ind i den.
+    // Men det målte forbrug rummer den træning, der blev lavet, mens det blev
+    // målt. Den trækkes derfor fra: hvad bevægelsen gav pr. dag i samme periode,
+    // gjort op med samme vægt på dagene som forbruget selv. Tilbage er det, kroppen
+    // bruger på en uge uden træning — og så er AL træning ekstra, uanset hvor
+    // meget eller lidt det bliver. Også låst, ligesom planStartBurn.
+    //
+    // Før var det omvendt: planens egen træning (fx 5 × 45 min) blev lagt OVENI,
+    // og så blev hver uge med færre træninger til noget, man manglede.
+    planBasis(state) {
+      const b = this.planStartBurn
+      if (!b) return null
+      const training = Math.round(movementPerDay(state.movement, b.from, b.to, b.kg, (date) => burnDayWeight(b, date)))
+      return { kcal: b.kcal - training, measured: b.kcal, training, kg: b.kg, on: b.on }
     },
 
     // Kurven fra planens start til målvægten, regnet på det låste forbrug.
     // Uden argumenter er det planen, som den er sat. Med argumenter er det
-    // "hvad nu hvis": en anden træning, et andet dagsmål eller en anden bund.
+    // "hvad nu hvis": et andet dagsmål eller en anden bund.
     // ALT, der sammenligner med planen, går gennem denne ene, så de aldrig
     // regner på hver sit grundlag.
     planCurveFor(state) {
-      return ({ minutes, days, floor, intake, rate, burnDelta = 0 } = {}) => {
+      return ({ floor, intake, rate, burnDelta = 0 } = {}) => {
         const g = state.goals
         if (!g.plan_start_on || !g.plan_start_kg || !g.goal_kg) return null
+        // En plan fra før reglerne blev lavet om vises ikke (se planOutdated)
+        if (this.planOutdated) return null
 
-        const mins = Math.round(Number(minutes)) || this.planMinutes
-        const n = Math.round(Number(days))
-        const dayCount = n >= 1 && n <= 7 ? n : this.planDays
-        const basis = this.planBasisWith(mins, dayCount)
+        const basis = this.planBasis
         if (!basis) return null
 
         // Enten et fast dagsmål eller kg om ugen — det man er ved at taste
@@ -405,13 +393,13 @@ export const useDataStore = defineStore('data', {
           rate: useRate,
           fixedGoal: useFixed || null,
           burn: { kcal: basis.kcal + burnDelta, kg: basis.kg },
-          movementPerKg: planPerKg(mins),
           floor: Math.max(MIN_GOAL, Math.round(Number(floor)) || this.minGoal),
         })
       }
     },
 
-    // DIN PLAN: kurven, når rutinen holdes. Det er den, alt andet måles mod.
+    // DIN PLAN: kurven, når dagsmålet holdes — uden træning. Det er den, alt
+    // andet måles mod.
     plan() {
       const curve = this.planCurveFor()
       return curve?.ready ? curve : null
@@ -427,14 +415,27 @@ export const useDataStore = defineStore('data', {
 
     // Hygge-kontoen: hvor mange kalorier du har til gode i forhold til planen.
     //
-    // Planen giver dig dit dagsmål PLUS hyggedagens tillæg hver dag, og regner
-    // med en times bevægelse hver dag. Spiser du mindre, eller bevæger du dig
-    // mere, står forskellen her — og kan bruges en anden dag uden at måldatoen
-    // skrider. Er tallet negativt, er der brugt af fremtiden.
+    // Planen giver dig dit dagsmål hver dag — hverken mere eller mindre — og den
+    // regner IKKE med nogen træning. Spiser du under målet, står forskellen her
+    // som plus. Spiser du over, står den her som minus, den dag det sker: intet
+    // er betalt på forhånd, så alt kan ses (hyggedage med: se nedenfor). Og ALT, hvad du
+    // træner, står her — fuldt ud, fra første minut. Et plus kan bruges en anden
+    // dag uden at måldatoen skrider. Er tallet negativt, er der brugt af fremtiden.
+    //
+    // Træning kan altså kun lægge til, aldrig trække fra: en dag uden træning
+    // er bare en dag, hvor der ikke kom noget ekstra.
     //
     // Dage uden mad-logning springes over på mad-siden: en dag uden tal er
-    // ukendt, ikke en dag uden mad. Bevægelse tælles derimod på alle dage, for
-    // en dag uden kryds er en dag uden træning.
+    // ukendt, ikke en dag uden mad.
+    //
+    // HYGGEDAGE TÆLLER MED, men på deres egen linje. En dag, der er markeret som
+    // hyggedag, og hvor der er spist over målet, trækkes fra kontoen som alle
+    // andre dage. Forskellen er kun, hvor tallet står: det lægges i `treat`
+    // (og dagen i listen `treats`) i stedet for i `food`, så kortet kan vise
+    // "så meget kom fra hyggedagene, og sådan står resten" (`everyday`).
+    // Så kan man se, at et minus kommer fra en fødselsdag og ikke fra hverdagen.
+    // En markeret dag UNDER målet tæller som alle andre dage (den giver plus).
+    // Der er ikke lagt noget antal hyggedage ind på forhånd nogen steder.
     planBalance(state) {
       const g = state.goals
       const kg = this.currentWeight
@@ -447,6 +448,9 @@ export const useDataStore = defineStore('data', {
       let days = 0
       let loggedDays = 0
       let movedDays = 0
+      const marks = new Set(state.celebrations.map((c) => c.date))
+      const treats = []
+      let treatKcal = 0
       // Hver dag regnes med den vægt, man havde DEN dag, ikke den nyeste. Ellers
       // ville hele kontoen bagud flytte sig en smule, hver gang man vejer sig.
       const asc = [...this.weighIns].reverse()
@@ -460,26 +464,42 @@ export const useDataStore = defineStore('data', {
         if (!(wk in goalCache)) goalCache[wk] = this.goalFor(d)
         const goal = goalCache[wk]
         const eaten = totals[d] || 0
+        const marked = marks.has(d)
         if (eaten > 0) {
           loggedDays++
-          food += goal + treatPerDay(goal, oneSessionKcal(dayKg, this.planMinutes)) - eaten
+          if (marked && eaten > goal) {
+            treats.push({ date: d, over: Math.round(eaten - goal) })
+            treatKcal += eaten - goal
+          } else {
+            food += goal - eaten
+          }
+        } else if (marked) {
+          // Markeret, men ikke logget: dagen er ukendt og kan ikke tælles, men
+          // den skal kunne ses, så det er tydeligt, at der mangler et tal
+          treats.push({ date: d, over: null })
         }
         const moved = kcalForMovement(state.movement[d], dayKg)
         if (moved > 0) movedDays++
-        move += moved - planMovementPerDay(dayKg, this.planMinutes, this.planDays)
+        move += moved
       }
-      const total = Math.round(food + move)
+      // Alt er talt med i saldoen, hyggedagene også
+      const total = Math.round(food + move - treatKcal)
       // Hvad saldoen er værd i TID: hver kalorie i overskud er en kalorie, der
       // ikke skal spares op senere, så måldatoen rykker sig tilsvarende
       const perDay = this.planDeficitPerDay
+      const inDays = (kcal) => (perDay > 0 ? Math.round((kcal / perDay) * 10) / 10 : null)
       return {
         total,
-        food: Math.round(food),
+        food: Math.round(food), // maden uden det, der lå over målet på hyggedage
         move: Math.round(move),
+        treat: -Math.round(treatKcal), // det, der lå over målet på markerede hyggedage
+        everyday: Math.round(food + move), // saldoen, som den ville stå uden hyggedagene
         days,
         loggedDays,
         movedDays,
-        daysWon: perDay > 0 ? Math.round((total / perDay) * 10) / 10 : null,
+        daysWon: inDays(total),
+        treats,
+        treatDays: inDays(treatKcal),
       }
     },
 
@@ -497,7 +517,6 @@ export const useDataStore = defineStore('data', {
         rate,
         fixedGoal: rate ? 0 : this.fixedGoal,
         floor: this.minGoal,
-        movementPerKg: planPerKg(this.planMinutes),
       })
       return Math.round(day.deficit)
     },
@@ -516,17 +535,19 @@ export const useDataStore = defineStore('data', {
 
     // Prisliste: hvad hver ting koster eller vinder på måldatoen.
     //
-    // Skelnen, der betyder alt: noget sker ÉN gang (en sprunget træning), og
+    // Skelnen, der betyder alt: noget sker ÉN gang (en dag over målet), og
     // noget sker HVER dag (man spiser 100 mere fremover). Det sidste er mange
     // gange dyrere, og det er svært at mærke, før man ser det.
+    //
+    // Træning står her kun som noget, der VINDER tid. Den er ikke et krav i
+    // planen, så der er ikke noget, der hedder en sprunget træning.
     planPrices() {
       const kg = this.currentWeight
       const curve = this.plan
       const perDay = this.planDeficitPerDay
       if (!curve?.arriveOn || !kg || !(perDay > 0)) return null
 
-      const one = this.sessionKcal
-      const treat = treatPerDay(this.dailyGoal, one)
+      const one = oneSessionKcal(kg)
       const base = Date.parse(curve.arriveOn)
 
       // Varige ændringer: kør den samme kurve igen med et andet dagligt
@@ -549,30 +570,23 @@ export const useDataStore = defineStore('data', {
         // betale dem på — den anden er mindre mad, fordi appen sætter dagsmålet
         // ned, når forbrændingen falder.
         once: [
-          { text: 'Én sprunget træning', kcal: -Math.round(one), days: once(one), bad: true },
-          { text: 'Én ekstra træning', kcal: Math.round(one), days: -once(one), bad: false },
+          { text: `Én træning på ${SESSION_MINUTES} min`, kcal: Math.round(one), days: -once(one), bad: false },
           { text: 'Én dag 500 kcal over målet', kcal: -500, days: once(500), bad: true },
-          { text: 'Én sprunget hyggedag', kcal: Math.round(treat * 14), days: -once(treat * 14), bad: false },
+          { text: 'Én dag 1000 kcal over målet', kcal: -1000, days: once(1000), bad: true },
         ],
         daily: [
           { text: '100 kcal mere om dagen', kcal: -700, days: shifted(-100), bad: true },
           { text: '100 kcal mindre om dagen', kcal: 700, days: shifted(100), bad: false },
-          // En træning mere giver kun mening, hvis der er en dag tilbage i ugen
-          ...(this.planDays < 7
-            ? [{ text: `${this.planDays + 1} træninger om ugen i stedet for ${this.planDays}`, kcal: Math.round(one), days: shifted(one / 7), bad: false }]
-            : []),
-          ...(this.planDays > 1
-            ? [{ text: `Kun ${this.planDays - 1} træninger om ugen`, kcal: -Math.round(one), days: shifted(-one / 7), bad: true }]
-            : []),
+          { text: `Én træning på ${SESSION_MINUTES} min om ugen`, kcal: Math.round(one), days: shifted(one / 7), bad: false },
+          { text: `Tre træninger på ${SESSION_MINUTES} min om ugen`, kcal: Math.round(one * 3), days: shifted((one * 3) / 7), bad: false },
         ],
       }
     },
 
-    // Ugens bevægelse i MINUTTER mod ét samlet mål: passets længde gange antal
-    // dage, fx 5 × 45 = 225. Hvert minut tæller, også en kort tur på en travl
-    // dag: en halv time er en halv time — ikke et helt pas, og ikke ingenting.
-    // Det er også sådan, planen regner (minutter om ugen gange én sats), og alt
-    // over målet giver ekstra i hygge-kontoen.
+    // Ugens bevægelse: minutter i alt, og hvor mange dage der var noget.
+    // Der er INTET mål at holde det op imod — træning er ikke et krav i planen,
+    // så en uge kan ikke "mangle" noget. Alt, hvad der står her, er ekstra og
+    // lægger sig på hygge-kontoen (se planBalance).
     // moveWeekOf(dato): ugen omkring en dato (bevægelses-kortet kan vise en
     // anden uge, når en dag er åbnet i kalenderen). moveWeek: denne uge.
     moveWeekOf(state) {
@@ -580,48 +594,19 @@ export const useDataStore = defineStore('data', {
         const start = weekStart(dateStr)
         const end = addDays(start, 6)
         let minutes = 0
+        let days = 0
         for (const [date, entry] of Object.entries(state.movement)) {
           if (date < start || date > end) continue
-          minutes += Math.round(Number(entry?.minutes)) || 0
+          const m = Math.round(Number(entry?.minutes)) || 0
+          minutes += m
+          if (m > 0) days++
         }
-        const target = this.movementGoal.weekMinutes
-        return {
-          minutes,
-          target,
-          left: Math.max(0, target - minutes),
-          extra: Math.max(0, minutes - target),
-          done: minutes >= target,
-        }
+        return { minutes, days }
       }
     },
 
     moveWeek() {
       return this.moveWeekOf(localToday())
-    },
-
-    // Ugens bevægelses-mål. Er der lagt en plan, er det PLANENS mål, der gælder,
-    // så appen ikke står og siger to forskellige ting. Uden en plan gælder det
-    // gamle, lempeligere mål: 5 × 30 minutter.
-    // done: er dagen et helt pas? Bruges kun til prikken på dagen — ugen tælles
-    // i minutter (moveWeek).
-    movementGoal(state) {
-      const kg = this.currentWeight
-      if (this.plan && kg) {
-        return {
-          fromPlan: true,
-          daysPerWeek: this.planDays,
-          minutes: this.planMinutes,
-          weekMinutes: this.planMinutes * this.planDays,
-          done: (entry) => isHardEnough(entry, kg, this.planMinutes),
-        }
-      }
-      return {
-        fromPlan: false,
-        daysPerWeek: MOVE_DAYS_PER_WEEK,
-        minutes: MOVE_GOAL_MIN,
-        weekMinutes: MOVE_GOAL_MIN * MOVE_DAYS_PER_WEEK,
-        done: (entry) => isDone(entry),
-      }
     },
 
     // Det næste skridt på vejen: næste hele 5 kg under din vægt (eller målvægten,
@@ -656,24 +641,28 @@ export const useDataStore = defineStore('data', {
       return { kg: mark, on: addDays(latest.measured_on, to - Math.max(0, from)) }
     },
 
-    // Hvornår du når målvægten, hvis du fortsætter som siden planen startede —
+    // Hvornår du når målvægten, hvis du fortsætter som de sidste tre måneder —
     // som et SPÆND af år, ikke en måned.
     //
-    // Tempoet måles på alle vejninger siden planens start: det er dér, rutinen
-    // med træning begyndte, så tallene før beskriver noget andet. Det rummer det,
-    // du faktisk spiser (hyggedage med) og den træning, du faktisk laver.
+    // Tempoet måles på vejningerne fra de seneste 90 dage. Det rummer det, du
+    // faktisk spiser (hyggedage med) og den træning, du faktisk laver. Det måles
+    // IKKE fra planens start: så ville datoen forsvinde i fire uger, hver gang
+    // der blev lagt en ny plan, selvom vægten og vanerne er de samme som dagen før.
+    // De første to uger efter man begyndte at logge er ikke med (se lib/burn.js).
     //
     // Hvorfor et spænd: de sidste kilo går så langsomt, at 0,05 kg om ugen i
     // tempoet i dag flytter datoen for målvægten et år. Spændet er tempoet plus
-    // og minus to gange dets usikkerhed. Den usikkerhed bliver mindre, jo længere
-    // tid der går, så spændet snævrer ind af sig selv.
-    // Giver null de første 4 uger efter start — før er tempoet for tilfældigt.
+    // og minus to gange dets usikkerhed. Den usikkerhed bliver mindre, jo flere
+    // vejninger der er, så spændet snævrer ind af sig selv.
+    // Giver null, indtil der er 4 ugers vejninger — før er tempoet for tilfældigt.
     goalRange(state) {
-      const g = state.goals
-      const goal = Number(g.goal_kg)
+      const goal = Number(state.goals.goal_kg)
       const latest = this.latestWeight
-      if (!g.plan_start_on || !latest || !(goal > 0) || Number(latest.kg) <= goal) return null
-      const since = [...this.weighIns].reverse().filter((w) => w.measured_on >= g.plan_start_on)
+      if (!latest || !(goal > 0) || Number(latest.kg) <= goal) return null
+      const back = addDays(latest.measured_on, -90)
+      const burn = this.measuredBurn
+      const from = burn.ready && burn.from > back ? burn.from : back
+      const since = [...this.weighIns].reverse().filter((w) => w.measured_on >= from)
       const t = since.length >= 6 ? trend(since) : null
       if (!t || t.days < 28 || !(t.kgPerWeek > 0)) return null
       const at = (kgPerWeek) =>
@@ -988,11 +977,11 @@ export const useDataStore = defineStore('data', {
     // Læg minutter TIL dagens bevægelse i stedet for at erstatte dem. To gange
     // 30 minutter er også en time, og man logger den anden tur senere på dagen.
     // Er slagsen en anden end den, der står, gemmes begge, fx "vr og gåtur".
-    addMovement(date, minutes, kind = null, km = null) {
+    addMovement(date, minutes, kind = null, km = null, kcal = null) {
       const n = Math.round(Number(minutes))
       if (!(n > 0)) return
       const had = this.movement[date]
-      if (!had) return this.setMovement(date, n, kind, km)
+      if (!had) return this.setMovement(date, n, kind, km, kcal)
       const total = (Math.round(Number(had.minutes)) || 0) + n
       const kmTotal = (Number(had.km) || 0) + (Number(km) || 0)
       // Slagsene samles uden gentagelser: to gåture samme dag er stadig "gang"
@@ -1002,13 +991,18 @@ export const useDataStore = defineStore('data', {
         .filter(Boolean)
       const next = String(kind || '').trim()
       if (next && !parts.includes(next)) parts.push(next)
-      this.setMovement(date, total, parts.join(' og ') || null, kmTotal)
+      // Urets kcal lægges også sammen. Har kun den ene tur et tal fra uret,
+      // regnes den anden med appens skøn, så dagen stadig har begge ture med.
+      const kcalTotal = kcalWithOneMore(had, { minutes: n, kind, km, kcal }, this.bodyWeight)
+      this.setMovement(date, total, parts.join(' og ') || null, kmTotal, kcalTotal)
     },
 
-    // Sæt (eller ryd, med minutes = null) dagens bevægelse: minutter, evt. slags og evt. km
-    setMovement(date, minutes, kind = null, km = null) {
+    // Sæt (eller ryd, med minutes = null) dagens bevægelse: minutter, evt. slags,
+    // evt. km og evt. urets kcal for træningen
+    setMovement(date, minutes, kind = null, km = null, kcal = null) {
       const next = { ...this.movement }
       const had = date in next
+      const hadKcal = Number(next[date]?.kcal) > 0
       const n = Math.round(Number(minutes))
       if (!n || n <= 0) {
         delete next[date]
@@ -1017,10 +1011,16 @@ export const useDataStore = defineStore('data', {
         if (had) this.queue('delete_movement', { date })
       } else {
         const k = Number(km) > 0 ? Number(km) : null
-        next[date] = { minutes: n, kind: kind || null, km: k }
+        const w = Math.round(Number(kcal)) > 0 ? Math.round(Number(kcal)) : null
+        next[date] = { minutes: n, kind: kind || null, km: k, kcal: w }
         this.movement = next
         this.persist()
-        this.queue('upsert_movement', { date, minutes: n, kind: kind || null, km: k })
+        // kcal sendes kun med, når der er et tal — eller når et tal skal væk
+        // igen. Så bliver en helt almindelig dag stadig gemt, også hvis
+        // kcal-kolonnen ikke er lagt ind i databasen endnu (se sql/schema.sql).
+        const payload = { date, minutes: n, kind: kind || null, km: k }
+        if (w || hadKcal) payload.kcal = w
+        this.queue('upsert_movement', payload)
       }
     },
 
@@ -1220,7 +1220,7 @@ export const useDataStore = defineStore('data', {
         }
         // Bevægelse: samme princip — serverens dage lægges oveni de lokale
         if (!movement.error) {
-          const serverDays = Object.fromEntries(movement.data.map((m) => [m.date, { minutes: m.minutes, kind: m.kind ?? null, km: m.km ?? null }]))
+          const serverDays = Object.fromEntries(movement.data.map((m) => [m.date, { minutes: m.minutes, kind: m.kind ?? null, km: m.km ?? null, kcal: m.kcal ?? null }]))
           this.movement = { ...this.movement, ...serverDays }
         }
         // Målebånd: serverens tal erstatter de lokale. Det er sikkert, for

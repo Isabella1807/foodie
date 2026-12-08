@@ -38,6 +38,29 @@ Alt herunder regnes allerede i appen. Design skal bare vise det.
 
 ## Reglerne bag
 
+> **Lavet om 8. december 2026: planen handler kun om maden.** Punkterne om timer
+> og dage om ugen herunder gælder ikke længere. Kurven tegnes på forbruget UDEN
+> træning (det målte forbrug minus den træning, der var med i målingen), så
+> træning er aldrig et krav og kan ikke "mangle". Al træning er ekstra: den
+> bringer én foran kurven og lægger sig fuldt ud på hygge-kontoen. Der er intet
+> ugemål og ingen indstilling for træning. Cirkeltræning regnes til halvanden
+> gang den almindelige sats, gåture med km ud fra distancen. En plan startet før
+> den dag vises ikke, før der er trykket "Start den nye plan i dag".
+> Hyggedagen er også taget ud af kurven: der er ikke længere en hyggedag på
+> 2.500 kcal hver 14. dag "betalt på forhånd". Kurven er ét regnestykke, forbrug
+> uden træning minus dagsmål, og en dag over målet ses som et minus på
+> hygge-kontoen den dag, det sker. De 13 kcal pr. tabt kilo er uændret.
+> **Markerede hyggedage tæller med, på deres egen linje.** En dag, der er
+> markeret som hyggedag, og hvor der er spist over målet, trækkes fra
+> hygge-kontoen som alle andre dage og tæller som "over" i ugen. Det eneste
+> særlige er visningen: det, der lå over målet, står på sin egen linje
+> ("hyggedage −1.600 kcal") og som et lille mærke pr. dag, med hvad det koster i
+> dage og hvad kontoen ville stå i uden hyggedagene. Er kontoen kun i minus på
+> grund af hyggedage, er tallet lilla og ikke gult. Så kan man se, at minusset
+> kommer fra en fødselsdag og ikke fra hverdagen. Der er ikke lagt noget antal
+> hyggedage ind nogen steder. (Første forsøg samme dag holdt hyggedagene helt
+> uden for kontoen. Det ville hun ikke have: "de skal måles med".)
+
 - **En time tæller efter værdi, ikke tid.** En hård time er ca. 317 kcal ved
   hendes vægt. En dag tæller ved 80 % af det. En almindelig gåtur på en time er
   218 og tæller ikke; 75 minutter gør.

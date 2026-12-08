@@ -5,8 +5,9 @@ import { useCollapse } from '../lib/useCollapse'
 
 // Hvad koster hvad, målt i dage på måldatoen. Det vigtigste kortet viser, er
 // forskellen mellem noget der sker ÉN gang, og noget der sker HVER dag. En
-// sprunget træning er små-ting. At spise 100 mere hver dag fremover er det
-// ikke, og det er umuligt at mærke uden at se tallet.
+// enkelt dag over målet er små-ting. At spise 100 mere hver dag fremover er det
+// ikke, og det er umuligt at mærke uden at se tallet. Træning står her kun som
+// noget, der vinder tid — den er ikke et krav, så den kan ikke "springes over".
 const data = useDataStore()
 const box = useCollapse('prices', false)
 

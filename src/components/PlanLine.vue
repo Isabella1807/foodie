@@ -25,7 +25,7 @@ const fmtKg = (n) => Math.abs(n).toLocaleString('da-DK', { maximumFractionDigits
       </span>
       <template v-if="week">
         <span class="planline-sep">·</span>
-        <span>{{ week.minutes }} af {{ week.target }} min bevægelse denne uge</span>
+        <span>{{ week.minutes }} min bevægelse denne uge</span>
       </template>
     </p>
   </section>

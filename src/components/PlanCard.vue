@@ -3,10 +3,11 @@ import { computed } from 'vue'
 import { useDataStore } from '../stores/data'
 import { useCollapse } from '../lib/useCollapse'
 import { localToday, formatDayLabel, formatFullDate } from '../lib/dates'
-import { TREAT_KCAL, TREAT_EVERY_DAYS } from '../lib/plan'
 
 // Planen mod målvægten, samlet ét sted: hvad du skal gøre i dag, og om du
 // ligger foran eller bagud. Kurven bag tallene ligger i lib/plan.js.
+// Planen handler kun om maden. Træning er aldrig et krav — den er ekstra, og
+// hver træning bringer én foran.
 const data = useDataStore()
 const box = useCollapse('plan')
 const why = useCollapse('planwhy', false)
@@ -27,8 +28,8 @@ function asMonth(d) {
 // Det næste skridt på 5 kg — se planNextStep i stores/data.js
 const step = computed(() => data.planNextStep)
 
-// Hvornår målvægten nås i dit tempo siden planens start, som et spænd af år —
-// se goalRange i stores/data.js. Spændet snævrer ind, jo længere tid der går.
+// Hvornår målvægten nås i dit tempo de sidste tre måneder, som et spænd af år —
+// se goalRange i stores/data.js. Spændet snævrer ind, jo flere vejninger der er.
 const range = computed(() => data.goalRange)
 const rangeText = computed(() => {
   const r = range.value
@@ -40,25 +41,16 @@ const rangeText = computed(() => {
 })
 const fmt2 = (n) => n.toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// Det låste grundlag: forbruget den dag planen startede, plus planens træning
+// Det låste grundlag: forbruget den dag planen startede, uden den træning, der
+// var med i målingen
 const basis = computed(() => data.planBasis)
 const fmt = (n) => Math.round(n).toLocaleString('da-DK')
 const startLabel = computed(() => (data.goals.plan_start_on ? formatFullDate(data.goals.plan_start_on).replace(/^\S+ d\. /, '') : ''))
 
-const kg = computed(() => data.currentWeight)
-// Passets længde og antal dage kommer fra hendes egne indstillinger
-const minutes = computed(() => data.planMinutes)
-const days = computed(() => data.planDays)
-
-// Ugens bevægelse i minutter mod planens mål — se moveWeek i stores/data.js
+// Ugens bevægelse i minutter — se moveWeek i stores/data.js. Der er intet mål.
 const week = computed(() => data.moveWeek)
 
-// Hygge-kontoen
-
 // Dagens ting, der kan krydses af
-// Et helt pas i dag? Samme regel som prikkerne på bevægelses-kortet
-const movedToday = computed(() => data.movementGoal.done(data.movement[today]))
-const minutesToday = computed(() => Number(data.movement[today]?.minutes) || 0)
 const ateToday = computed(() => data.todayTotal)
 const goalToday = computed(() => data.dailyGoal)
 const withinGoal = computed(() => ateToday.value > 0 && ateToday.value <= goalToday.value)
@@ -98,28 +90,14 @@ function restartPlan() {
         Du vejede {{ fmtKg(status.actual) }} kg {{ formatDayLabel(status.on) }}. Planen sagde {{ fmtKg(status.expected) }} kg den dag.
       </p>
       <p v-if="step?.on" class="plan-sub">
-        Dit næste skridt er {{ fmtKg(step.kg) }} kg. Holder du planen, når du det omkring <strong>{{ asMonth(step.on) }}</strong>.
+        Dit næste skridt er {{ fmtKg(step.kg) }} kg. Med maden alene når du det omkring
+        <strong>{{ asMonth(step.on) }}</strong>, og hver træning rykker det tættere på.
       </p>
       <p v-if="rangeText" class="plan-sub">
-        Fortsætter du som nu, når du {{ fmtKg(Number(data.goals.goal_kg)) }} kg <strong>{{ rangeText }}</strong>.
+        Fortsætter du som de sidste tre måneder, når du {{ fmtKg(Number(data.goals.goal_kg)) }} kg <strong>{{ rangeText }}</strong>.
       </p>
 
       <ul class="plan-steps">
-        <li v-if="week" :class="{ done: week.done }">
-          <span class="plan-mark">{{ week.done ? '✓' : '○' }}</span>
-          {{ days }} × {{ minutes }} min om ugen, hvor du er forpustet
-          <span class="plan-note">
-            {{ week.minutes }} af {{ week.target }} min denne uge<template v-if="week.extra">, {{ week.extra }} min ekstra</template>
-          </span>
-        </li>
-        <li :class="{ done: movedToday }">
-          <span class="plan-mark">{{ movedToday ? '✓' : '○' }}</span>
-          Dagens træning
-          <span class="plan-note">
-            <template v-if="minutesToday">{{ minutesToday }} af {{ minutes }} min</template>
-            <template v-else>ikke endnu</template>
-          </span>
-        </li>
         <li :class="{ done: withinGoal }">
           <span class="plan-mark">{{ withinGoal ? '✓' : '○' }}</span>
           Spis {{ goalToday }} kcal
@@ -130,6 +108,16 @@ function restartPlan() {
           Vej dig hver anden dag
           <span class="plan-note">{{ weighedRecently ? 'du er ajour' : 'det er et stykke siden' }}</span>
         </li>
+        <!-- Træning er ikke et punkt, der kan mangle: uden træning står der et
+             plus og ikke en tom cirkel -->
+        <li :class="{ done: week.minutes > 0 }">
+          <span class="plan-mark">{{ week.minutes > 0 ? '✓' : '+' }}</span>
+          Træning er ekstra
+          <span class="plan-note">
+            <template v-if="week.minutes > 0">{{ week.minutes }} min denne uge</template>
+            <template v-else>ikke et krav</template>
+          </span>
+        </li>
       </ul>
 
 
@@ -139,33 +127,31 @@ function restartPlan() {
 
       <div v-show="why.open" class="plan-explain">
         <p>
-          <strong>Så hårdt skal passet være.</strong> Du skal kunne sige en kort sætning, men ikke synge, og
-          du skal kunne høre din egen vejrtrækning.
-          Beat Saber på expert rammer det. Til fods skal det være omkring 5,5 km i timen, altså din
-          {{ minutes }}-minutters tur på cirka 4 km.
+          <strong>Planen handler kun om maden.</strong> Linjen viser, hvad dit dagsmål giver, hvis du slet
+          ikke træner. Spiser du dit dagsmål, følger du linjen. Træning er ikke et krav: hver gang du træner,
+          kommer du foran, og kalorierne lægger sig på hygge-kontoen. En uge uden træning trækker ikke noget fra.
         </p>
         <p>
-          <strong>Hvad appen ikke ved.</strong> Den kan ikke måle, hvor mange kalorier én træning kostede.
-          Derfor tæller alle træninger ens her, og slagsen er kun en etiket — undtagen gåture med km, som regnes
-          ud fra distancen. Det rigtige tal kommer fra din vægt:
+          <strong>Intet er regnet ind på forhånd.</strong> Linjen er ét regnestykke: dit forbrug uden træning
+          minus dit dagsmål. Der ligger ingen hyggedage gemt i den. En dag over målet ses på hygge-kontoen
+          som et minus den dag, det sker, og en dag under målet som et plus. En dag, du har markeret som
+          hyggedag, tæller også med, men på sin egen linje, så du kan se, hvad den kostede i dage.
+        </p>
+        <p>
+          <strong>Hvad appen ikke ved.</strong> Den kan ikke måle, hvor mange kalorier én træning kostede, så
+          den regner med et ca.-tal pr. minut. Cirkeltræning tæller halvanden gang så meget som resten, og
+          gåture med km regnes ud fra distancen. Det rigtige tal kommer fra din vægt:
           appen ser, hvad du har spist, og hvad vægten gjorde, og regner baglæns. Det tager et par uger,
           men det er den eneste måling, der er ægte.
         </p>
-        <p>
-          <strong>Din plads i planen.</strong>&nbsp;
-          <template v-if="days < 7">{{ 7 - days }} fri{{ 7 - days === 1 ? 'dag' : 'dage' }} fra træningen om ugen, og en</template>
-          <template v-else>Du har sat planen til alle ugens dage, så der er ingen fast fridag. Til gengæld har du en</template>
-          hyggedag på op til {{ TREAT_KCAL }} kcal hver {{ TREAT_EVERY_DAYS }}. dag, hvor der heller ikke
-          trænes. Det er betalt på forhånd. Bruger du den ikke, lægger den sig på hygge-kontoen, og du kan
-          bruge den en anden dag uden at måldatoen skrider.
-        </p>
         <p v-if="basis">
           <strong>Planen står fast.</strong> Den blev lagt den {{ startLabel }} ud fra dit forbrug, som det var
-          målt dengang: ca. {{ fmt(basis.measured) }} kcal om dagen<template v-if="basis.extra">, plus
-          {{ fmt(basis.extra) }} kcal om dagen for den træning, planen regner med</template>.
+          målt dengang: ca. {{ fmt(basis.measured) }} kcal om dagen<template v-if="basis.training">. Heraf kom
+          ca. {{ fmt(basis.training) }} fra den træning, du lavede i den periode, så uden træning er det ca.
+          {{ fmt(basis.kcal) }}, og det er det tal, linjen er tegnet på</template>.
           Den bliver ikke tegnet om, når du vejer dig, eller når dit målte forbrug ændrer sig. Så det eneste,
-          der flytter "foran" og "bagud", er din egen vægt. Ændrer du dit dagsmål eller din træning under
-          "Mine mål", regnes den om fra samme startdag.
+          der flytter "foran" og "bagud", er din egen vægt. Ændrer du dit dagsmål under "Mine mål", regnes
+          den om fra samme startdag.
         </p>
         <p v-if="basis">
           <strong>Hygge-kontoen og "foran/bagud" måler to forskellige ting.</strong> Kontoen tæller, hvad du
@@ -174,17 +160,33 @@ function restartPlan() {
         </p>
         <p v-if="range">
           <strong>Hvornår du når {{ fmtKg(Number(data.goals.goal_kg)) }} kg</strong> er regnet ud fra, hvad
-          vægten har gjort siden du startede planen: ca. {{ fmt2(range.kgPerWeek) }} kg om ugen. Det rummer alt,
+          vægten har gjort de sidste tre måneder: ca. {{ fmt2(range.kgPerWeek) }} kg om ugen. Det rummer alt,
           hvad du faktisk har spist, hyggedage med, og al den træning, du faktisk har lavet, med det den reelt
           har forbrændt. Det eneste, der er lagt til, er at det går lidt langsommere, jo lettere du bliver.
-          Der står et spænd og ikke en måned, fordi tempoet endnu kun kan måles på ±{{ fmt2(2 * range.se) }} kg
-          om ugen, og de sidste kilo er så langsomme, at det flytter datoen et år eller mere. Spændet bliver
-          mindre af sig selv, jo længere tid du følger planen.
+          Der står et spænd og ikke en måned, fordi tempoet kun kan måles på ±{{ fmt2(2 * range.se) }} kg
+          om ugen, og de sidste kilo er så langsomme, at det flytter datoen et år eller mere.
         </p>
         <p v-if="basis">
           <button type="button" class="link" @click="restartPlan">Lav en ny plan fra i dag</button>
         </p>
       </div>
+    </template>
+
+    <!-- En plan fra før reglerne blev lavet om: vis ikke dens tal, bed om en ny -->
+    <template v-else-if="data.planOutdated">
+      <p class="plan-sub">
+        <strong>Planen er lavet om.</strong> Den handler nu kun om maden: spis dit dagsmål, så følger du
+        linjen. Træning er ikke længere et krav. Hver gang du træner, kommer du foran, og det lægger sig på
+        hygge-kontoen.
+      </p>
+      <p class="plan-sub">
+        Din plan fra {{ startLabel }} er lagt efter de gamle regler, så den skal startes forfra. Den nye
+        starter fra din seneste vejning og bygger på dit forbrug, som det er målt nu. "Foran/bagud" og
+        hygge-kontoen begynder på 0.
+      </p>
+      <button type="button" class="btn-primary" :disabled="!data.currentWeight" @click="startPlan">
+        Start den nye plan i dag
+      </button>
     </template>
 
     <template v-else-if="!data.goals.plan_start_on">

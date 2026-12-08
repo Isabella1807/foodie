@@ -49,7 +49,7 @@ const moveWeek = computed(() => data.moveWeek)
 
       <div class="stat">
         <p class="stat-num">
-          {{ moveWeek.minutes }}<span class="stat-pct">/ {{ moveWeek.target }} min</span>
+          {{ moveWeek.minutes }}<span class="stat-pct">min</span>
         </p>
         <p class="stat-label">bevægelse denne uge</p>
       </div>

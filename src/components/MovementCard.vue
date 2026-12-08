@@ -6,10 +6,10 @@ import { localToday } from '../lib/dates'
 import { MOVE_MINUTES, MOVE_KINDS, kindText, isKnownKind, weekDates } from '../lib/movement'
 
 // Dagens bevægelse: tryk på minutterne — eller skriv dem selv — og evt. hvad
-// det var, så er dagen sat. Ugen tælles i minutter mod ét mål (fx 5 × 45 =
-// 225), så hver tur tæller med, også en kort. Prikkerne viser, hvilke dage der
-// blev til et helt pas. Bevægelsen ændrer ikke dagens kalorie-mål — se
-// lib/movement.js.
+// det var, så er dagen sat. Der er intet ugemål: træning er ikke et krav i
+// planen, så kortet viser bare, hvad der er lavet. Prikkerne viser, hvilke dage
+// der var noget. Bevægelsen ændrer ikke dagens kalorie-mål, men lægger sig på
+// hygge-kontoen — se lib/movement.js og lib/activityKcal.js.
 // date: hvilken dag der sættes kryds for (i dag, eller en åben dag i kalenderen)
 const props = defineProps({
   date: { type: String, default: null },
@@ -42,20 +42,17 @@ function pick(d) {
   other.value = ''
   minutes.value = ''
   km.value = ''
+  kcal.value = ''
 }
 const entry = computed(() => data.movement[date.value] || null)
 
-// Målet kommer fra planen, hvis der er lagt en — ellers 5 × 30 minutter.
-// Så står kortet aldrig og siger noget andet end plan-kortet.
-const goal = computed(() => data.movementGoal)
 const moveWeek = computed(() => data.moveWeekOf(date.value))
-// Et helt pas? Ellers tæller minutterne stadig med i ugen
-const done = computed(() => goal.value.done(entry.value))
 
 const kind = ref(null) // valgt slags (knap), inden minutterne sættes
 const other = ref('') // fri tekst, når slags er "Andet" (fx svømning)
 const minutes = ref('') // selvskrevne minutter
 const km = ref('') // km på en gåtur (valgfrit)
+const kcal = ref('') // urets aktive kcal for træningen (valgfrit)
 const editing = ref(false)
 const adding = ref(false) // en tur mere samme dag: minutterne lægges til
 
@@ -73,6 +70,13 @@ const chosenKm = computed(() => {
   return n > 0 ? n : null
 })
 
+// Urets kcal: står der et tal, bruger hygge-kontoen det i stedet for at gætte
+// ud fra minutterne (se lib/activityKcal.js)
+const chosenKcal = computed(() => {
+  const n = Math.round(Number(String(kcal.value).replace(',', '.')))
+  return n > 0 ? n : null
+})
+
 const customMinutes = computed(() => {
   const n = Math.round(Number(minutes.value))
   return n > 0 ? n : 0
@@ -83,27 +87,26 @@ const today = localToday()
 const week = computed(() =>
   weekDates(date.value).map((d, i) => {
     const e = data.movement[d] || null
-    return { date: d, label: weekdays[i], minutes: e ? Number(e.minutes) : 0, done: goal.value.done(e), isDay: d === date.value, future: d > today }
+    const m = e ? Number(e.minutes) || 0 : 0
+    return { date: d, label: weekdays[i], minutes: m, done: m > 0, isDay: d === date.value, future: d > today }
   }),
 )
-// Tekst om ugen: minutter mod ugens mål, og hvad der er ekstra
+// Tekst om ugen: hvad der er lavet. Der er intet mål at mangle noget i.
 const weekNote = computed(() => {
   const w = moveWeek.value
-  if (w.extra) return `${w.minutes} af ${w.target} min — målet er nået, og ${w.extra} min er ekstra 🎉`
-  if (w.done) return `${w.minutes} af ${w.target} min — ugens mål er nået.`
-  if (!w.minutes) return `0 af ${w.target} min denne uge.`
-  return `${w.minutes} af ${w.target} min — ${w.left} min tilbage.`
+  return w.minutes ? `${w.minutes} min denne uge` : 'ingen bevægelse endnu denne uge'
 })
 
 function set(m) {
   const n = Math.round(Number(m))
   if (!n || n <= 0) return
-  if (adding.value) data.addMovement(date.value, n, chosenKind.value, chosenKm.value)
-  else data.setMovement(date.value, n, chosenKind.value ?? entry.value?.kind ?? null, chosenKm.value)
+  if (adding.value) data.addMovement(date.value, n, chosenKind.value, chosenKm.value, chosenKcal.value)
+  else data.setMovement(date.value, n, chosenKind.value ?? entry.value?.kind ?? null, chosenKm.value, chosenKcal.value)
   kind.value = null
   other.value = ''
   minutes.value = ''
   km.value = ''
+  kcal.value = ''
   editing.value = false
   adding.value = false
 }
@@ -114,6 +117,7 @@ function startAdd() {
   other.value = ''
   minutes.value = ''
   km.value = ''
+  kcal.value = ''
   adding.value = true
   editing.value = true
 }
@@ -139,6 +143,7 @@ function startEdit() {
   }
   minutes.value = entry.value?.minutes ?? ''
   km.value = entry.value?.km ? Number(entry.value.km).toLocaleString('da-DK') : ''
+  kcal.value = entry.value?.kcal ?? ''
   adding.value = false
   editing.value = true
 }
@@ -150,16 +155,16 @@ function startEdit() {
       <p class="eyebrow">bevægelse</p>
       <span class="movement-week-note">{{ weekNote }}</span>
     </div>
-    <!-- Målet står altid fremme, også når dagen er sat og formularen er væk -->
-    <p class="movement-goal">Målet er ca. {{ goal.minutes }} min, {{ goal.daysPerWeek }} gange om ugen.</p>
+    <!-- Står altid fremme, også når dagen er sat og formularen er væk -->
+    <p class="movement-goal">Træning er ikke et krav. Alt, hvad du laver, er ekstra.</p>
 
-    <div class="movement-week" role="img" :aria-label="`${moveWeek.minutes} af ${moveWeek.target} minutter denne uge`">
+    <div class="movement-week" role="img" :aria-label="`${moveWeek.minutes} minutter denne uge`">
       <button
         v-for="d in week"
         :key="d.date"
         type="button"
         class="movement-day"
-        :class="{ done: d.done, some: !d.done && d.minutes > 0, current: d.isDay, future: d.future }"
+        :class="{ done: d.done, current: d.isDay, future: d.future }"
         :disabled="d.future"
         :aria-label="`${d.label}: ${d.minutes ? d.minutes + ' minutter' : 'ingen bevægelse'}`"
         @click="pick(d.date)"
@@ -181,9 +186,7 @@ function startEdit() {
 
     <template v-if="entry && !editing">
       <p class="movement-status good-text">
-        {{ entry.minutes }} min{{ entry.kind ? ` ${kindText(entry.kind)}` : '' }}{{ entry.km ? `, ${Number(entry.km).toLocaleString('da-DK')} km` : '' }} {{ whenText }}
-        <template v-if="done">✓</template>
-        <template v-else> — tæller med i ugens minutter</template>
+        {{ entry.minutes }} min{{ entry.kind ? ` ${kindText(entry.kind)}` : '' }}{{ entry.km ? `, ${Number(entry.km).toLocaleString('da-DK')} km` : '' }}{{ entry.kcal ? `, ${entry.kcal} kcal` : '' }} {{ whenText }} ✓
       </p>
       <div class="movement-actions">
         <button type="button" class="link" @click="startAdd">en tur mere</button>
@@ -222,6 +225,14 @@ function startEdit() {
         placeholder="km (valgfrit), fx 5,5"
         aria-label="Antal km"
       />
+      <input
+        v-model="kcal"
+        type="text"
+        inputmode="numeric"
+        class="movement-other"
+        :placeholder="adding ? 'urets aktive kcal for den nye tur (valgfrit)' : 'urets aktive kcal (valgfrit), fx 250'"
+        aria-label="Urets aktive kcal"
+      />
       <div class="movement-minutes">
         <span class="count-hint">{{ adding ? 'Hvor længe varede turen mere?' : `Hvor længe ${whenText}?` }}</span>
         <div class="unit-choice-options">
@@ -245,10 +256,11 @@ function startEdit() {
       </p>
       <button v-if="editing" type="button" class="link" @click="editing = false; adding = false">annullér</button>
       <p v-else class="weight-note">
-        Alle minutter tæller med i ugens {{ goal.weekMinutes }}, også en kort tur<template v-if="goal.fromPlan">, og alt
-          over målet giver ekstra i hygge-kontoen.
-          Slagsen er kun til dig selv — appen kan ikke vide, hvor mange kalorier netop din træning kostede, så alle
-          minutter tæller ens. Undtagen en gåtur med km: den regnes ud fra distancen.</template><template v-else>.</template>
+        Alle minutter tæller, også en kort tur<template v-if="data.plan">, og det hele lægger sig på hygge-kontoen.
+          Appen kan ikke måle, hvad netop din træning kostede, så den regner med et ca.-tal pr. minut.
+          Cirkeltræning tæller halvanden gang så meget pr. minut som resten, og en gåtur med km regnes ud fra
+          distancen. Skriver du urets aktive kcal, bruges det tal i stedet — men ure viser tit for meget, især
+          på gåture.</template><template v-else>.</template>
       </p>
     </template>
   </section>

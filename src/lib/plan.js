@@ -6,56 +6,57 @@
 // altså mindre og mindre af sig selv. En lige linje ville love noget, kroppen
 // ikke kan holde, og så ville appen sige "du er bagud" hver eneste uge.
 //
-// Kurven regner også med en hyggedag hver anden uge. Det er med vilje: en plan,
-// der kun holder på en perfekt uge, er ikke en plan man kan følge i to år.
+// PLANEN HANDLER KUN OM MADEN, OG DEN REGNER KUN MED DET, MAN KAN SE.
+// Kurven er ét regnestykke: forbruget uden træning minus dagsmålet. Intet andet
+// er lagt ind på forhånd.
+//
+// - Træning er ikke regnet ind. Al træning er ekstra, bringer én foran kurven og
+//   lægger sig på hygge-kontoen. Før regnede kurven med et fast antal træninger
+//   om ugen, og så blev hver uge med færre til noget, man manglede.
+// - Hyggedage er heller ikke regnet ind. Før lå der en hyggedag på 2500 kcal
+//   hver 14. dag i kurven, "betalt på forhånd" med et dagligt tillæg, man ikke
+//   kunne se nogen steder. Nu ses en dag over målet der, hvor den sker: som et
+//   minus på hygge-kontoen den dag. En dag, der er MARKERET som hyggedag,
+//   tæller med på samme måde, men står på sin egen linje på kortet med prisen
+//   i dage (se planBalance i stores/data.js). Kurven selv ved intet om hyggedage.
 import { KCAL_PER_KG, MIN_GOAL, goalForRate } from './burn'
 import { addDays } from './dates'
 
-// Hvor meget det daglige forbrug falder pr. kilo, man taber. Dækker både
-// hvilestofskiftet og at den samme times motion koster mindre, når man er lettere.
+// Dagen, hvor planen blev lavet om til kun at handle om maden. En plan, der er
+// startet FØR den dag, er lagt efter de gamle regler (med et fast antal
+// træninger regnet ind) og på et forbrug målt for længe siden. Regnet efter de
+// nye regler ville den vise tal, der ikke betyder noget: flere kilo "foran" og
+// en hygge-konto på mange tusinde kcal for træning, der dengang var et krav.
+// (Samme dag blev hyggedagen taget ud af kurven — se øverst.)
+// Den vises derfor ikke, før der er trykket "Start den nye plan i dag".
+export const FOOD_ONLY_FROM = '2026-12-08'
+
+// Hvor meget det daglige forbrug falder pr. kilo, man taber
 export const BURN_PER_KG = 13
-
-// Hyggedagen, der er lagt ind i kurven
-export const TREAT_KCAL = 2500
-export const TREAT_EVERY_DAYS = 14
-
-// Hyggedagens tillæg, fordelt ud på hver dag. Det er sådan, planen har råd til
-// en hyggedag hver TREAT_EVERY_DAYS. dag uden at måldatoen skrider.
-//
-// En hyggedag koster to ting: maden op til TREAT_KCAL, OG den time bevægelse,
-// man realistisk ikke får lavet til et bryllup eller en fødselsdag. Begge dele
-// er med her, så dagen er fuldt betalt på forhånd.
-export function treatPerDay(goal, missedMovement = 0) {
-  return Math.max(0, (TREAT_KCAL - goal + Math.max(0, missedMovement)) / TREAT_EVERY_DAYS)
-}
 
 const MAX_DAYS = 2200 // godt 6 år — derefter giver det ikke mening at tegne videre
 
-// Én dag i planen ved en bestemt vægt: forbruget ved den vægt, dagsmålet,
-// hyggedagens andel og det underskud, der er tilbage. Både kurven og "hvad er en
-// dag værd lige nu" bruger denne, så de aldrig regner forskelligt.
-export function planDay({ burn, kg, rate = 0, fixedGoal = 0, floor = MIN_GOAL, movementPerKg = 0 }) {
+// Én dag i planen ved en bestemt vægt: forbruget ved den vægt, dagsmålet og
+// underskuddet imellem dem. Både kurven og "hvad er en dag værd lige nu" bruger
+// denne, så de aldrig regner forskelligt.
+export function planDay({ burn, kg, rate = 0, fixedGoal = 0, floor = MIN_GOAL }) {
   const burnNow = burn.kcal - BURN_PER_KG * (burn.kg - kg)
   const fixed = Math.round(Number(fixedGoal)) || 0
   const goal = fixed > 0 ? Math.max(floor, fixed) : goalForRate(burnNow, rate, floor).goal
-  // Hyggedagen fordelt ud over de dage, der er mellem to af dem — både maden
-  // og den træning, der ikke bliver lavet den dag
-  const treat = treatPerDay(goal, movementPerKg * kg)
-  return { burnNow, goal, treat, deficit: burnNow - (goal + treat) }
+  return { burnNow, goal, deficit: burnNow - goal }
 }
 
 // Simulér vejen fra startvægt til målvægt.
-// start: { on, kg }. burn: { kcal, kg } — målt forbrug og vægten, det gjaldt ved.
+// start: { on, kg }. burn: { kcal, kg } — forbruget UDEN træning og vægten, det
+// gjaldt ved.
 // Giver { ready, days: [{ date, kg }], arriveOn, stuckKg }
 // stuckKg er sat, hvis planen går i stå, før målet er nået — altså hvis
-// dagsmålets bund betyder, at underskuddet når nul først.
-// movementPerKg: hvad planens daglige time giver pr. kilo kropsvægt. Bruges til
-// at regne den time med, der ryger på en hyggedag.
+// underskuddet når nul først.
 // Enten `rate` (kg om ugen, så dagsmålet følger forbrændingen) eller
-// `fixedGoal` (samme antal kcal hver dag). Et fast tal betyder, at underskuddet
-// vokser, efterhånden som man bliver lettere... nej, det falder: forbrændingen
-// falder, og målet står stille, så der bliver mindre og mindre tilbage.
-export function planCurve({ start, targetKg, rate, burn, movementPerKg = 0, floor = MIN_GOAL, fixedGoal = null }) {
+// `fixedGoal` (samme antal kcal hver dag). Med et fast tal bliver underskuddet
+// mindre, efterhånden som man bliver lettere: forbrændingen falder, og målet
+// står stille.
+export function planCurve({ start, targetKg, rate, burn, floor = MIN_GOAL, fixedGoal = null }) {
   const fixed = Math.round(Number(fixedGoal)) || 0
   if (!start?.on || !(start.kg > 0) || !(targetKg > 0) || !(burn?.kcal > 0)) {
     return { ready: false, days: [] }
@@ -68,7 +69,7 @@ export function planCurve({ start, targetKg, rate, burn, movementPerKg = 0, floo
   let date = start.on
 
   for (let i = 0; i < MAX_DAYS; i++) {
-    const { deficit } = planDay({ burn, kg, rate, fixedGoal: fixed, floor, movementPerKg })
+    const { deficit } = planDay({ burn, kg, rate, fixedGoal: fixed, floor })
     if (deficit <= 0) return { ready: true, days, stuckKg: round1(kg) }
 
     kg -= deficit / KCAL_PER_KG

@@ -92,12 +92,15 @@ const mine = computed(() => {
           <template v-else>{{ say(mine.days) }} {{ mine.days > 0 ? 'senere' : 'tidligere' }} end planen.</template>
         </template>
         <template v-else>
-          Med {{ mine.kcal.toLocaleString('da-DK') }} kcal om dagen går det i stå omkring
+          Med {{ mine.kcal.toLocaleString('da-DK') }} kcal om dagen og ingen træning går det i stå omkring
           <strong>{{ (mine.stuckKg ?? 0).toLocaleString('da-DK') }} kg</strong>.
         </template>
       </p>
     </form>
 
+    <p class="plan-sub">
+      Tallene er for maden alene, altså uden træning. Det, du træner, kommer oveni og rykker datoen frem.
+    </p>
     <p class="plan-sub">
       Tallene gælder, hvis du spiser det SAMME tal hver dag helt frem til målet. En enkelt dag på 1.700
       flytter næsten ingenting — se "hvad koster hvad" for prisen på en enkelt dag.
