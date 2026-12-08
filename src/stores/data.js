@@ -313,6 +313,14 @@ export const useDataStore = defineStore('data', {
     //
     // Var der ikke tal nok den dag planen startede, bruges den første uge
     // derefter, hvor der var. Giver null, indtil der er.
+    //
+    // ÉN UNDTAGELSE: en plan, der er startet før planen blev lavet om til kun at
+    // handle om maden (FOOD_ONLY_FROM i lib/plan.js), beholder sin startdag og
+    // sin startvægt, men låses på forbruget, som det var målt DEN dag, reglerne
+    // skiftede. Så bliver ens historie stående: hygge-kontoen og "foran/bagud"
+    // tæller stadig fra den dag, man begyndte. Kun linjen er tegnet om, én gang,
+    // og står fast derefter. Det gamle tal var målt på de første ugers logning og
+    // lå for lavt; på det sagde linjen, at målvægten slet ikke kunne nås.
     planStartBurn(state) {
       const g = state.goals
       if (!g.plan_start_on) return null
@@ -323,26 +331,19 @@ export const useDataStore = defineStore('data', {
         const at = state.weights.find((w) => w.measured_on === b.to)
         return { ...b, on, kg: Number(at?.kg) || Number(g.plan_start_kg) }
       }
-      if (g.plan_start_on <= today) {
-        const first = lock(g.plan_start_on)
+      const lockOn = g.plan_start_on < FOOD_ONLY_FROM ? FOOD_ONLY_FROM : g.plan_start_on
+      if (lockOn <= today) {
+        const first = lock(lockOn)
         if (first) return first
       }
-      // Ellers søndagene efter start, samme dag som ugens forbrug skifter
-      let sunday = addDays(weekStart(addDays(g.plan_start_on, 1)), 6)
+      // Ellers søndagene efter, samme dag som ugens forbrug skifter
+      let sunday = addDays(weekStart(addDays(lockOn, 1)), 6)
       for (let i = 0; i < 200 && sunday < today; i++) {
         const found = lock(sunday)
         if (found) return found
         sunday = addDays(sunday, 7)
       }
       return null
-    },
-
-    // Er planen startet, før den blev lavet om til kun at handle om maden?
-    // Så skal den startes forfra, før der vises noget (se FOOD_ONLY_FROM i
-    // lib/plan.js). Det sker aldrig af sig selv — plan-kortet beder om det.
-    planOutdated(state) {
-      const on = state.goals.plan_start_on
-      return !!on && on < FOOD_ONLY_FROM
     },
 
     // DET, PLANEN STÅR PÅ: forbruget UDEN træning.
@@ -372,9 +373,6 @@ export const useDataStore = defineStore('data', {
       return ({ floor, intake, rate, burnDelta = 0 } = {}) => {
         const g = state.goals
         if (!g.plan_start_on || !g.plan_start_kg || !g.goal_kg) return null
-        // En plan fra før reglerne blev lavet om vises ikke (se planOutdated)
-        if (this.planOutdated) return null
-
         const basis = this.planBasis
         if (!basis) return null
 

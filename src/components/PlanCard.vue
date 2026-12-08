@@ -46,6 +46,8 @@ const fmt2 = (n) => n.toLocaleString('da-DK', { minimumFractionDigits: 2, maximu
 const basis = computed(() => data.planBasis)
 const fmt = (n) => Math.round(n).toLocaleString('da-DK')
 const startLabel = computed(() => (data.goals.plan_start_on ? formatFullDate(data.goals.plan_start_on).replace(/^\S+ d\. /, '') : ''))
+// Dagen, forbruget blev målt og låst. Som regel startdagen — se planStartBurn
+const basisLabel = computed(() => (basis.value?.on ? formatFullDate(basis.value.on).replace(/^\S+ d\. /, '') : ''))
 
 // Ugens bevægelse i minutter — se moveWeek i stores/data.js. Der er intet mål.
 const week = computed(() => data.moveWeek)
@@ -145,8 +147,8 @@ function restartPlan() {
           men det er den eneste måling, der er ægte.
         </p>
         <p v-if="basis">
-          <strong>Planen står fast.</strong> Den blev lagt den {{ startLabel }} ud fra dit forbrug, som det var
-          målt dengang: ca. {{ fmt(basis.measured) }} kcal om dagen<template v-if="basis.training">. Heraf kom
+          <strong>Planen står fast.</strong> Den startede den {{ startLabel }}, og linjen er tegnet på dit
+          forbrug, som det var målt den {{ basisLabel }}: ca. {{ fmt(basis.measured) }} kcal om dagen<template v-if="basis.training">. Heraf kom
           ca. {{ fmt(basis.training) }} fra den træning, du lavede i den periode, så uden træning er det ca.
           {{ fmt(basis.kcal) }}, og det er det tal, linjen er tegnet på</template>.
           Den bliver ikke tegnet om, når du vejer dig, eller når dit målte forbrug ændrer sig. Så det eneste,
@@ -170,23 +172,6 @@ function restartPlan() {
           <button type="button" class="link" @click="restartPlan">Lav en ny plan fra i dag</button>
         </p>
       </div>
-    </template>
-
-    <!-- En plan fra før reglerne blev lavet om: vis ikke dens tal, bed om en ny -->
-    <template v-else-if="data.planOutdated">
-      <p class="plan-sub">
-        <strong>Planen er lavet om.</strong> Den handler nu kun om maden: spis dit dagsmål, så følger du
-        linjen. Træning er ikke længere et krav. Hver gang du træner, kommer du foran, og det lægger sig på
-        hygge-kontoen.
-      </p>
-      <p class="plan-sub">
-        Din plan fra {{ startLabel }} er lagt efter de gamle regler, så den skal startes forfra. Den nye
-        starter fra din seneste vejning og bygger på dit forbrug, som det er målt nu. "Foran/bagud" og
-        hygge-kontoen begynder på 0.
-      </p>
-      <button type="button" class="btn-primary" :disabled="!data.currentWeight" @click="startPlan">
-        Start den nye plan i dag
-      </button>
     </template>
 
     <template v-else-if="!data.goals.plan_start_on">

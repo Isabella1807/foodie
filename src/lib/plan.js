@@ -22,13 +22,18 @@
 import { KCAL_PER_KG, MIN_GOAL, goalForRate } from './burn'
 import { addDays } from './dates'
 
-// Dagen, hvor planen blev lavet om til kun at handle om maden. En plan, der er
-// startet FØR den dag, er lagt efter de gamle regler (med et fast antal
-// træninger regnet ind) og på et forbrug målt for længe siden. Regnet efter de
-// nye regler ville den vise tal, der ikke betyder noget: flere kilo "foran" og
-// en hygge-konto på mange tusinde kcal for træning, der dengang var et krav.
-// (Samme dag blev hyggedagen taget ud af kurven — se øverst.)
-// Den vises derfor ikke, før der er trykket "Start den nye plan i dag".
+// Dagen, hvor planen blev lavet om til kun at handle om maden (samme dag blev
+// hyggedagen taget ud af kurven — se øverst).
+//
+// En plan, der er startet FØR den dag, BEHOLDER sin startdag og sin startvægt.
+// Ens historie skal ikke nulstilles, fordi reglerne skifter: hygge-kontoen og
+// "foran/bagud" tæller stadig fra den dag, man begyndte. Det eneste, der sker,
+// er at linjen tegnes om én gang, på forbruget som det var målt DENNE dag, og
+// står fast derefter (se planStartBurn i stores/data.js). Det gamle forbrug var
+// målt på de første ugers logning og regnet med træning lagt oveni.
+//
+// Et første forsøg skjulte i stedet den gamle plan og bad om en helt ny start.
+// Det nulstillede kontoen og smed månederne før væk, og det var der ingen grund til.
 export const FOOD_ONLY_FROM = '2026-12-08'
 
 // Hvor meget det daglige forbrug falder pr. kilo, man taber

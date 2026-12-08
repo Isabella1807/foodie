@@ -44,12 +44,21 @@ Alt herunder regnes allerede i appen. Design skal bare vise det.
 > træning er aldrig et krav og kan ikke "mangle". Al træning er ekstra: den
 > bringer én foran kurven og lægger sig fuldt ud på hygge-kontoen. Der er intet
 > ugemål og ingen indstilling for træning. Cirkeltræning regnes til halvanden
-> gang den almindelige sats, gåture med km ud fra distancen. En plan startet før
-> den dag vises ikke, før der er trykket "Start den nye plan i dag".
+> gang den almindelige sats, gåture med km ud fra distancen.
 > Hyggedagen er også taget ud af kurven: der er ikke længere en hyggedag på
 > 2.500 kcal hver 14. dag "betalt på forhånd". Kurven er ét regnestykke, forbrug
 > uden træning minus dagsmål, og en dag over målet ses som et minus på
 > hygge-kontoen den dag, det sker. De 13 kcal pr. tabt kilo er uændret.
+> **En plan fra før den dag beholder sin start.** Startdagen og startvægten
+> bliver stående, så hygge-kontoen og "foran/bagud" stadig tæller fra den dag,
+> man begyndte. Det eneste, der sker, er at linjen tegnes om én gang, på
+> forbruget som det var målt 8. december 2026 (`planStartBurn` låser på den dag
+> i stedet for på startdagen), og står fast derefter. Det gamle forbrug var målt
+> på de første ugers logning og lå for lavt: på det sagde linjen, at målvægten
+> slet ikke kunne nås. To forsøg samme dag blev droppet: først blev den gamle
+> plan skjult bag en knap "Start den nye plan i dag" (kontoen startede på 0),
+> så kunne en ny plan starte 30 dage tilbage. Begge smed historie væk, og hun
+> spurgte med rette, hvorfor der skulle startes en ny tidslinje.
 > **Markerede hyggedage tæller med, på deres egen linje.** En dag, der er
 > markeret som hyggedag, og hvor der er spist over målet, trækkes fra
 > hygge-kontoen som alle andre dage og tæller som "over" i ugen. Det eneste
